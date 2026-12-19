@@ -1,0 +1,28 @@
+{
+  "id": "./",
+  "name": "화로 속의 계약자",
+  "short_name": "화로 계약자",
+  "lang": "ko",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#18120e",
+  "theme_color": "#18120e",
+  "icons": [
+    {
+      "src": "./index.icon.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "./index.apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    },
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    }
+  ]
+}
