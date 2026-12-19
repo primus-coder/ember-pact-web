@@ -143,13 +143,11 @@ const Preloader = /** @constructor */ function () { // eslint-disable-line no-un
 			done: false,
 		};
 		const download = file === "index.pck"
-            ? Promise.all(["game-pack-0", "game-pack-1"].map(async (part) => {
+            ? Promise.all(['game-pack-0', 'game-pack-1', 'game-pack-2', 'game-pack-3'].map(async (part) => {
                 const response = await fetch(part);
                 if (!response.ok) throw new Error("Could not load " + part);
                 return response.blob();
-            })).then((parts) => new Response(new Blob(parts), {
-                headers: {"Content-Length": String(parts.reduce((size, part) => size + part.size, 0))}
-            }))
+            })).then((parts) => new Response(new Blob(parts)))
             : fetch(file);
         return download.then(function (response) {
 			if (!response.ok) {
