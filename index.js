@@ -142,9 +142,9 @@ const Preloader = /** @constructor */ function () { // eslint-disable-line no-un
 			loaded: 0,
 			done: false,
 		};
-		const CACHE = "ember-dfb424fbf0";
-		const PARTS = ["game-pack-dfb424fbf0-0", "game-pack-dfb424fbf0-1", "game-pack-dfb424fbf0-2", "game-pack-dfb424fbf0-3"];
-		const WASM_GZ = "index-dfb424fbf0.wasm.gz";
+		const CACHE = "ember-dbeea4b374";
+		const PARTS = ["game-pack-dbeea4b374-0", "game-pack-dbeea4b374-1", "game-pack-dbeea4b374-2", "game-pack-dbeea4b374-3"];
+		const WASM_GZ = "index-dbeea4b374.wasm.gz";
 		// 한 번 받은 파일은 브라우저에 저장 (이름에 빌드 해시가 있어 새 빌드는 새로 받고, 옛 저장분은 지운다)
 		async function openCache() {
 			if (!self.caches) return null;
