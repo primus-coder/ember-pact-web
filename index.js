@@ -142,18 +142,85 @@ const Preloader = /** @constructor */ function () { // eslint-disable-line no-un
 			loaded: 0,
 			done: false,
 		};
-		const download = file === "index.pck"
-            ? Promise.all(['game-pack-0', 'game-pack-1', 'game-pack-2', 'game-pack-3'].map(async (part) => {
-                const response = await fetch(part);
-                if (!response.ok) throw new Error("Could not load " + part);
-                return response.blob();
-            })).then((parts) => new Response(new Blob(parts)))
-            : fetch(file);
-        return download.then(function (response) {
+		const CACHE = "ember-7b27e38502";
+		const PARTS = ["game-pack-7b27e38502-0", "game-pack-7b27e38502-1", "game-pack-7b27e38502-2", "game-pack-7b27e38502-3"];
+		const WASM_GZ = "index-7b27e38502.wasm.gz";
+		// 한 번 받은 파일은 브라우저에 저장 (이름에 빌드 해시가 있어 새 빌드는 새로 받고, 옛 저장분은 지운다)
+		async function openCache() {
+			if (!self.caches) return null;
+			try {
+				for (const key of await caches.keys()) {
+					if (key.startsWith("ember-") && key !== CACHE) await caches.delete(key);
+				}
+				return await caches.open(CACHE);
+			} catch (e) {
+				return null;
+			}
+		}
+		// 받아서 Blob 으로 모은 뒤 저장까지 기다린다(백그라운드 저장은 페이지가 바로 바뀌면 끊겨서 다음에 또 받게 됨)
+		async function loadBlob(name, cache, status) {
+			if (cache) {
+				const hit = await cache.match(name);
+				if (hit) {
+					const blob = await hit.blob();
+					status.cached += blob.size;
+					return blob;
+				}
+			}
+			const response = await fetch(name);
+			if (!response.ok) throw new Error("Could not load " + name);
+			const reader = response.body.getReader();
+			const chunks = [];
+			for (;;) {
+				const result = await reader.read();
+				if (result.done) break;
+				chunks.push(result.value);
+				status.loaded += result.value.length;
+			}
+			const blob = new Blob(chunks);
+			if (cache) {
+				try {
+					await cache.put(name, new Response(blob));
+				} catch (e) {
+					// 저장 공간이 모자라면 저장 없이 그냥 진행
+				}
+			}
+			return blob;
+		}
+		let download;
+		if (file === "index.pck") {
+			download = openCache().then(function (cache) {
+				const status = tracker[file];
+				status.cached = 0;
+				return Promise.all(PARTS.map(function (part) {
+					return loadBlob(part, cache, status);
+				})).then(function (blobs) {
+					status.loaded = status.total;
+					status.done = true;
+					return { custom: new Response(new Blob(blobs)) };
+				});
+			});
+		} else if (file === "index.wasm" && typeof DecompressionStream !== "undefined") {
+			download = openCache().then(function (cache) {
+				const status = tracker[file];
+				status.cached = 0;
+				return loadBlob(WASM_GZ, cache, status).then(function (blob) {
+					status.loaded = status.total;
+					status.done = true;
+					const stream = blob.stream().pipeThrough(new DecompressionStream("gzip"));
+					return { custom: new Response(stream, { headers: { "Content-Type": "application/wasm" } }) };
+				});
+			});
+		} else {
+			download = fetch(file);
+		}
+		return download.then(function (result) {
+			const custom = result && result.custom;
+			const response = custom || result;
 			if (!response.ok) {
 				return Promise.reject(new Error(`Failed loading file '${file}'`));
 			}
-			const tr = getTrackedResponse(response, tracker[file]);
+			const tr = custom ? response : getTrackedResponse(response, tracker[file]);
 			if (raw) {
 				return Promise.resolve(tr);
 			}
