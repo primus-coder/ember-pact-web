@@ -142,9 +142,9 @@ const Preloader = /** @constructor */ function () { // eslint-disable-line no-un
 			loaded: 0,
 			done: false,
 		};
-		const CACHE = "ember-59ac498db8";
-		const PARTS = ["game-pack-59ac498db8-0", "game-pack-59ac498db8-1", "game-pack-59ac498db8-2"];
-		const WASM_GZ = "index-59ac498db8.wasm.gz";
+		const CACHE = "ember-9a00681132";
+		const PARTS = ["game-pack-9a00681132-0", "game-pack-9a00681132-1", "game-pack-9a00681132-2", "game-pack-9a00681132-3"];
+		const WASM_GZ = "index-9a00681132.wasm.gz";
 		// 한 번 받은 파일은 브라우저에 저장 (이름에 빌드 해시가 있어 새 빌드는 새로 받고, 옛 저장분은 지운다)
 		async function openCache() {
 			if (!self.caches) return null;
