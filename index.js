@@ -142,9 +142,9 @@ const Preloader = /** @constructor */ function () { // eslint-disable-line no-un
 			loaded: 0,
 			done: false,
 		};
-		const CACHE = "ember-8df4b275d4";
-		const PARTS = ["game-pack-8df4b275d4-0", "game-pack-8df4b275d4-1", "game-pack-8df4b275d4-2", "game-pack-8df4b275d4-3"];
-		const WASM_GZ = "index-8df4b275d4.wasm.gz";
+		const CACHE = "ember-files";
+		const PARTS = ["p-a1d17889c88a8608", "p-03907054c695de06", "p-8bad68861a3c842b", "p-cc22c4b4675979a6", "p-ed624f6b5c877be4", "p-46631a7018592120", "p-42939184550c921e", "p-df458242271a7316", "p-7177136cae3098ab", "p-6b42b79a54dbce1b", "p-0461b792e7058bde", "p-5e9376ae161fc465", "p-4f7a49f5dc231a74", "p-bff8f53e0ba5e343", "p-403b1579c9fc7c4c", "p-13bd5dba9046c8a1", "p-2d0430c1f15d179f", "p-799b6a99441911c5", "p-772bdd0ec91ac49a", "p-32655e29cc636900", "p-1ee0d434ea07c00a", "p-05661e0ed481eb73", "p-53f366ab5d7f5257", "p-824e3f03eaad389e", "p-7e5015818c45fe7d", "p-e83b10995f490835", "p-441cb3b5d85a340f", "p-dc05a013660a10d2", "p-7f770665ca439ff3", "p-7d03ade8ec3f0c5f", "p-bc4824a31d95d2e1", "p-f8a67d9846d93e72", "p-04283cd947c2da3a", "p-2a8b57fd609b816c", "p-a7309bc6a37e05ee", "p-46b6a99bc54bb2cf", "p-2b79f18b4a9907e5", "p-10fe9e2f098710dd", "p-78631b5677a84081", "p-25d4f09890223331", "p-60506f888a829c8b", "p-efa9cb8ce509f890", "p-75d310cc6677ea40", "p-c0182d31a80f6c92", "p-307da780f4ba44b2", "p-0a71231ef73c6eae", "p-0505923653fb03af", "p-48b5d9ee6312d714", "p-2872cdf08cbe4076", "p-56d318f58bfaac3a", "p-3f9e1f4584319425", "p-713209271891a18d", "p-f71626c3abdf187b", "p-563a98c3f577dcab", "p-ef1b696eeec7d24e", "p-2468bc0c8413c67e", "p-756e0ae6de33a4c7", "p-648d59fc853c3dd5", "p-178c75ada61ca245", "p-aaad1ba8c9bbd39f", "p-1249c4d948c5e4bf", "p-ef11562b38340439", "p-91f6b74294275e2b", "p-c8a0d8e50337df54", "p-819b0a21f913f780", "p-70a4621877fb2fa4", "p-0ada1352250a35fa", "p-fb95ed3765fd0fa6", "p-690b515b6ee9b3a0", "p-780fb68b833039aa", "p-8e5a8012f5f7dc72", "p-9800d8f917dc8ffb", "p-37813f0c32a1df60", "p-75f1277312969638", "p-080679b0077e26ac", "p-4718d91ce665e330", "p-7acc43965864b711", "p-e085882dd53dd0a3"];
+		const WASM_GZ = "index-c91d71625b.wasm.gz";
 		// 한 번 받은 파일은 브라우저에 저장 (이름에 빌드 해시가 있어 새 빌드는 새로 받고, 옛 저장분은 지운다)
 		async function openCache() {
 			if (!self.caches) return null;
@@ -152,7 +152,13 @@ const Preloader = /** @constructor */ function () { // eslint-disable-line no-un
 				for (const key of await caches.keys()) {
 					if (key.startsWith("ember-") && key !== CACHE) await caches.delete(key);
 				}
-				return await caches.open(CACHE);
+				const cache = await caches.open(CACHE);
+				// 이번 판에 없는 옛 조각은 지운다
+				const keep = new Set(PARTS.concat(WASM_GZ).map((n) => new URL(n, location.href).href));
+				for (const request of await cache.keys()) {
+					if (!keep.has(request.url)) await cache.delete(request);
+				}
+				return cache;
 			} catch (e) {
 				return null;
 			}
@@ -193,9 +199,16 @@ const Preloader = /** @constructor */ function () { // eslint-disable-line no-un
 			download = openCache().then(function (cache) {
 				const status = tracker[file];
 				status.cached = 0;
-				return Promise.all(PARTS.map(function (part) {
-					return loadBlob(part, cache, status);
-				})).then(function (blobs) {
+				// 조각이 많아 한꺼번에 다 부르지 않고 8개씩
+				const blobs = new Array(PARTS.length);
+				let next = 0;
+				const worker = async function () {
+					while (next < PARTS.length) {
+						const i = next++;
+						blobs[i] = await loadBlob(PARTS[i], cache, status);
+					}
+				};
+				return Promise.all(Array.from({ length: 8 }, worker)).then(function () {
 					status.loaded = status.total;
 					status.done = true;
 					return { custom: new Response(new Blob(blobs)) };
