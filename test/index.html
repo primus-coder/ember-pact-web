@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="ko">
+	<head>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0">
+		<title>[테스트] 화로 속의 계약자</title>
+<meta name="robots" content="noindex">
+<script>
+/* 테스트판 전용 (tools/web/test_channel.py 가 끼운다, 2026-12-26).
+ * 브라우저 저장은 사이트(도메인) 단위라 /test/ 도 본 웹과 같은 저장을 쓴다 → 이름을 바꿔 완전히 나눈다.
+ * 처음 한 번은 본 웹의 진행을 복사해 온다(본 웹은 읽기만). 주소 끝에 ?copy 를 붙이면 다시 복사한다. */
+window.EmberSave = (async function () {
+	const real = IDBFactory.prototype.open;
+	IDBFactory.prototype.open = function (name, version) {
+		return version === undefined ? real.call(this, 'test:' + name) : real.call(this, 'test:' + name, version);
+	};
+	const done = (r) => new Promise((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+	const again = new URLSearchParams(location.search).has('copy');
+	try {
+		if (localStorage.getItem('emberTestCopied') && !again) return;
+		const ask = real.call(indexedDB, '/userfs');
+		ask.onupgradeneeded = () => ask.transaction.abort();   // 본 웹을 한 적이 없으면 만들지 않는다
+		const from = await done(ask).catch(() => null);
+		if (from) {
+			let keys = [], values = [];
+			if (from.objectStoreNames.contains('FILE_DATA')) {
+				const s = from.transaction('FILE_DATA', 'readonly').objectStore('FILE_DATA');
+				[keys, values] = await Promise.all([done(s.getAllKeys()), done(s.getAll())]);
+			}
+			from.close();
+			const make = indexedDB.open('/userfs', 21);
+			make.onupgradeneeded = () => {
+				const db = make.result;
+				if (!db.objectStoreNames.contains('FILE_DATA')) db.createObjectStore('FILE_DATA').createIndex('timestamp', 'timestamp', { unique: false });
+			};
+			const to = await done(make);
+			const tx = to.transaction('FILE_DATA', 'readwrite');
+			tx.objectStore('FILE_DATA').clear();
+			keys.forEach((k, i) => tx.objectStore('FILE_DATA').put(values[i], k));
+			await new Promise((ok, no) => { tx.oncomplete = ok; tx.onerror = tx.onabort = () => no(tx.error); });
+			to.close();
+		}
+		localStorage.setItem('emberTestCopied', '1');
+	} catch (e) {
+		console.warn('test save copy', e);   // 복사를 못 해도 새 게임으로 켜진다
+	}
+	if (again) history.replaceState(null, '', location.pathname);
+}());
+</script>
+		<style>
+html, body, #canvas {
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+body {
+	color: white;
+	background-color: black;
+	overflow: hidden;
+	touch-action: none;
+}
+
+#canvas {
+	display: block;
+}
+
+#canvas:focus {
+	outline: none;
+}
+
+#status, #status-splash, #status-progress {
+	position: absolute;
+	left: 0;
+	right: 0;
+}
+
+#status, #status-splash {
+	top: 0;
+	bottom: 0;
+}
+
+#status {
+	background-color: #12100e;
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	align-items: center;
+	visibility: hidden;
+}
+
+#status-splash {
+	max-height: 100%;
+	max-width: 100%;
+	margin: auto;
+}
+
+#status-splash.show-image--false {
+	display: none;
+}
+
+#status-splash.fullsize--true {
+	height: 100%;
+	width: 100%;
+	object-fit: contain;
+}
+
+#status-splash.use-filter--false {
+	image-rendering: pixelated;
+}
+
+#status-progress, #status-notice {
+	display: none;
+}
+
+#status-progress {
+	bottom: 10%;
+	width: 50%;
+	margin: 0 auto;
+}
+
+#status-notice {
+	background-color: #5b3943;
+	border-radius: 0.5rem;
+	border: 1px solid #9b3943;
+	color: #e0e0e0;
+	font-family: 'Noto Sans', 'Droid Sans', Arial, sans-serif;
+	line-height: 1.3;
+	margin: 0 2rem;
+	overflow: hidden;
+	padding: 1rem;
+	text-align: center;
+	z-index: 1;
+}
+		</style>
+		<link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
+<link rel="apple-touch-icon" href="index.apple-touch-icon.png"/>
+
+	<link rel="preload" as="image" href="title-211965d17d.webp">
+<link rel="manifest" href="./manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="계약자 테스트">
+<meta name="theme-color" content="#18120e">
+<script>
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js').catch(console.warn);
+}
+</script>
+<script src="./bgm.js"></script>
+</head>
+	<body>
+		<canvas id="canvas">
+			Your browser does not support the canvas tag.
+		</canvas>
+
+		<noscript>
+			Your browser does not support JavaScript.
+		</noscript>
+
+		<!-- 첫 로딩 화면: 게임 타이틀(TitleScreen)과 같은 그림 · 같은 자리라 다 되면 그대로 이어진다.
+     package_pages.py 가 index.html 의 Godot 로고 화면 자리에 넣는다. @...@ 는 거기서 채움. -->
+<style>
+@font-face { font-family: EmberTitle; src: url(data:font/ttf;base64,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LLAAFrAQI0IgsAhDIC5HI0cjYSBgsCBgZrACYiCwAFBYsEBgWWawAWMjICA8ijgtsD4sIyAuRrACJUawEENYUBtSWVggPFkusS4BFCstsD8sIyAuRrACJUawEENYUhtQWVggPFkusS4BFCstsEAsIyAuRrACJUawEENYUBtSWVggPFkjIC5GsAIlRrAQQ1hSG1BZWCA8WS6xLgEUKy2wQSywOCsjIC5GsAIlRrAQQ1hQG1JZWCA8WS6xLgEUKy2wQiywOSuKICA8sAQjQoo4IyAuRrACJUawEENYUBtSWVggPFkusS4BFCuwBEMusC4rLbBDLLAAFrAEJbAEJiAuRyNHI2GwCUMrIyA8IC4jOLEuARQrLbBELLEIBCVCsAAWsAQlsAQlIC5HI0cjYSCwBCNCsAlDKyCwYFBYILBAUVizAiADIBuzAiYDGllCQiMgR7AEQ7ACYiCwAFBYsEBgWWawAWNgILABKyCKimEgsAJDYGQjsANDYWRQWLACQ2EbsANDYFmwAyWwAmIgsABQWLBAYFlmsAFjYbACJUZhOCMgPCM4GyEgIEYjR7ABKyNhOCFZsS4BFCstsEUssQA4Ky6xLgEUKy2wRiyxADkrISMgIDywBCNCIzixLgEUK7AEQy6wListsEcssAAVIEewACNCsgABARUUEy6wNCotsEgssAAVIEewACNCsgABARUUEy6wNCotsEkssQABFBOwNSotsEossDcqLbBLLLAAFkUjIC4gRoojYTixLgEUKy2wTCywCCNCsEsrLbBNLLIAAEQrLbBOLLIAAUQrLbBPLLIBAEQrLbBQLLIBAUQrLbBRLLIAAEUrLbBSLLIAAUUrLbBTLLIBAEUrLbBULLIBAUUrLbBVLLMAAABBKy2wViyzAAEAQSstsFcsswEAAEErLbBYLLMBAQBBKy2wWSyzAAABQSstsFosswABAUErLbBbLLMBAAFBKy2wXCyzAQEBQSstsF0ssgAAQystsF4ssgABQystsF8ssgEAQystsGAssgEBQystsGEssgAARistsGIssgABRistsGMssgEARistsGQssgEBRistsGUsswAAAEIrLbBmLLMAAQBCKy2wZyyzAQAAQistsGgsswEBAEIrLbBpLLMAAAFCKy2waiyzAAEBQistsGssswEAAUIrLbBsLLMBAQFCKy2wbSyxADorLrEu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vP58KEYtKDZsKSpsNihQS4cBvoYB15b+vwL4vXerWwWbBEZEREYEmwfAux2WlgAFADwAAANCAwwABwAPAB0AKwAzALa4AJ8rALgAIkVYuAAOLxu5AA4ALj5ZuAAiRVi4AAwvG7kADAAoPlm6AC4ALwCiK7oAHgAWAKIrugAJAAoAoiu6ABAAJACiK7gADhC4AAHcuAAA3LgAA9C4AAwQuAAt3LgAMdC4ADLQAboADAANAKIrugAHAAQAoiu4AAwQuAAI0LoAIQAEAAcREjm4ACEvuAAT3LoAKAAEAAcREjm4ACgvuAAa3LgABxC4ACzQuAAEELgAMtAwMQEVITUzNTMVATMVIxEjETMFMhYVFAYjIyImNTQ2MxcyNjU0JiMjIgYVFBYzFxUzFSE1MzUCHP4qjbwBaEtLu7v+dEtcXEt0S1xcS1YICwsIOAgLCwh6j/4elwLVgoI3N/73lv7KAvi+VUZGVVVGRlWqCAcHCAgHBwilQYyMQQAAAA0AogADAAEECQAAALwAAAADAAEECQABABwAvAADAAEECQACAA4A2AADAAEECQADAD4A5gADAAEECQAEACwBJAADAAEECQAFABoBUAADAAEECQAGACgBagADAAEECQAIABABkgADAAEECQAJABABkgADAAEECQALACgBogADAAEECQAMACgBogADAAEECQANASIBygADAAEECQAOADYC7ABDAG8AcAB5AHIAaQBnAGgAdAAgADIAMAAxADUAIABUAGgAZQAgAEIAbABhAGMAawAgAEgAYQBuACAAUwBhAG4AcwAgAFAAcgBvAGoAZQBjAHQAIABBAHUAdABoAG8AcgBzACAAKABoAHQAdABwAHMAOgAvAC8AZwBpAHQAaAB1AGIALgBjAG8AbQAvAHoAZQBzAHMAdAB5AHAAZQAvAEIAbABhAGMAawAtAEgAYQBuAC0AUwBhAG4AcwApAEIAbABhAGMAawAgAEgAYQBuACAAUwBhAG4AcwBSAGUAZwB1AGwAYQByADEALgAwADAAMQA7AFUASwBXAE4AOwBCAGwAYQBjAGsASABhAG4AUwBhAG4AcwAtAFIAZQBnAHUAbABhAHIAQgBsAGEAYwBrACAASABhAG4AIABTAGEAbgBzACAAUgBlAGcAdQBsAGEAcgBWAGUAcgBzAGkAbwBuACAAMQAuADAAMAAxAEIAbABhAGMAawBIAGEAbgBTAGEAbgBzAC0AUgBlAGcAdQBsAGEAcgBaAEUAUwBTAFQAWQBQAEUAaAB0AHQAcAA6AC8ALwB6AGUAcwBzAHQAeQBwAGUALgBjAG8AbQAvAFQAaABpAHMAIABGAG8AbgB0ACAAUwBvAGYAdAB3AGEAcgBlACAAaQBzACAAbABpAGMAZQBuAHMAZQBkACAAdQBuAGQAZQByACAAdABoAGUAIABTAEkATAAgAE8AcABlAG4AIABGAG8AbgB0ACAATABpAGMAZQBuAHMAZQAsACAAVgBlAHIAcwBpAG8AbgAgADEALgAxAC4AIABUAGgAaQBzACAAbABpAGMAZQBuAHMAZQAgAGkAcwAgAGEAdgBhAGkAbABhAGIAbABlACAAdwBpAHQAaAAgAGEAIABGAEEAUQAgAGEAdAA6ACAAaAB0AHQAcABzADoALwAvAG8AcABlAG4AZgBvAG4AdABsAGkAYwBlAG4AcwBlAC4AbwByAGcAaAB0AHQAcABzADoALwAvAG8AcABlAG4AZgBvAG4AdABsAGkAYwBlAG4AcwBlAC4AbwByAGcAAwAAAAAAAP/EAFAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAH//wAP); }
+@font-face { font-family: EmberStory; src: url(data:font/ttf;base64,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AAEAGAC4AAMAAQQJAAIADgDQAAMAAQQJAAMAPADeAAMAAQQJAAQAKAEaAAMAAQQJAAUAGgFCAAMAAQQJAAYAJgFcAAMAAQQJAAgAFgGCAAMAAQQJAAkAFgGCAAMAAQQJAAsALgGYAAMAAQQJAAwALgGYAAMAAQQJAA0BIgHGAAMAAQQJAA4ANgLoAEMAbwBwAHkAcgBpAGcAaAB0ACAAMgAwADIAMQAgAFQAaABlACAARwBvAHcAdQBuACAAQgBhAHQAYQBuAGcAIABQAHIAbwBqAGUAYwB0ACAAQQB1AHQAaABvAHIAcwAgACgAaAB0AHQAcABzADoALwAvAGcAaQB0AGgAdQBiAC4AYwBvAG0ALwB5AGEAbgBnAGgAZQBlAHIAeQB1AC8ARwBvAHcAdQBuAC0AQgBhAHQAYQBuAGcAKQBHAG8AdwB1AG4AIABCAGEAdABhAG4AZwBSAGUAZwB1AGwAYQByADIALgAwADAAMAA7AFIAWQBIAEcAOwBHAG8AdwB1AG4AQgBhAHQAYQBuAGcALQBSAGUAZwB1AGwAYQByAEcAbwB3AHUAbgAgAEIAYQB0AGEAbgBnACAAUgBlAGcAdQBsAGEAcgBWAGUAcgBzAGkAbwBuACAAMgAuADAAMAAwAEcAbwB3AHUAbgBCAGEAdABhAG4AZwAtAFIAZQBnAHUAbABhAHIAWQBhAG4AZwBoAGUAZQAgAFIAeQB1AGgAdAB0AHAAOgAvAC8AdwB3AHcALgByAHkAdQBmAG8AbgB0AC4AYwBvAG0ALwBUAGgAaQBzACAARgBvAG4AdAAgAFMAbwBmAHQAdwBhAHIAZQAgAGkAcwAgAGwAaQBjAGUAbgBzAGUAZAAgAHUAbgBkAGUAcgAgAHQAaABlACAAUwBJAEwAIABPAHAAZQBuACAARgBvAG4AdAAgAEwAaQBjAGUAbgBzAGUALAAgAFYAZQByAHMAaQBvAG4AIAAxAC4AMQAuACAAVABoAGkAcwAgAGwAaQBjAGUAbgBzAGUAIABpAHMAIABhAHYAYQBpAGwAYQBiAGwAZQAgAHcAaQB0AGgAIABhACAARgBBAFEAIABhAHQAOgAgAGgAdAB0AHAAcwA6AC8ALwBzAGMAcgBpAHAAdABzAC4AcwBpAGwALgBvAHIAZwAvAE8ARgBMAGgAdAB0AHAAcwA6AC8ALwBzAGMAcgBpAHAAdABzAC4AcwBpAGwALgBvAHIAZwAvAE8ARgBMAAMAAAAAAAD/nAAyAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAB//8ACgABAAAACgAcAB4AAURGTFQACAAEAAAAAP//AAAAAAAAAAEAAAAKACYAKAACREZMVAAObGF0bgAYAAQAAAAA//8AAAAAAAAAAAAAAAAAARAAAfT+DAPoA+gACgATA9UAAAABAAAAAAAAAAAAAAAAAAED6AAeABMAGQAaADsAQAAKABQAFAAZABMAGQATAtoDcA==); }
+#status {
+	--u: min(calc(100vw / 390), calc(100vh / 844));
+	display: block;
+	background: #07050a url(title-211965d17d.webp) center / cover no-repeat;
+	font-family: 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+	text-align: center;
+	transition: opacity 0.35s;
+}
+#status.ember-out { opacity: 0; pointer-events: none; }
+#status .ld { position: absolute; left: 0; right: 0; }
+#ld-en { top: calc(var(--u) * 151); font-size: calc(var(--u) * 11); line-height: calc(var(--u) * 16); font-weight: 700; color: #e9a56a; }
+#ld-name { top: calc(var(--u) * 181); font: calc(var(--u) * 46) / calc(var(--u) * 62) EmberTitle, sans-serif; color: #ffc15a; white-space: pre-line;
+	-webkit-text-stroke: calc(var(--u) * 7) #3a1408; paint-order: stroke fill; text-shadow: 0 0 calc(var(--u) * 10) rgba(255, 138, 61, 0.45); }
+#ld-sub { top: calc(var(--u) * 320); font: calc(var(--u) * 14) / calc(var(--u) * 20) EmberStory, serif; color: #d9c2ac; }
+#ld-text { bottom: calc(var(--u) * 148); font-size: calc(var(--u) * 13); line-height: calc(var(--u) * 18); font-weight: 700; color: #ffe1b0; }
+#ld-hint { bottom: calc(var(--u) * 98); font-size: calc(var(--u) * 11); line-height: calc(var(--u) * 16); color: #a08c78; opacity: 0; transition: opacity 0.4s; }
+#status-progress { display: none !important; }   /* 엔진 페이지가 값을 넣는 자리만 남기고, 보이는 막대는 #ld-bar */
+#status #ld-bar { left: 50%; right: auto; margin-left: calc(var(--u) * -115); bottom: calc(var(--u) * 126); width: calc(var(--u) * 230); height: calc(var(--u) * 10);
+	box-sizing: border-box; border: 1px solid #6b4a2c; border-radius: 99px; background: #17110d; overflow: hidden; }
+#ld-fill { width: 0; height: 100%; border-radius: 99px; background: linear-gradient(#ffc15a, #ff7a2e); transition: width 0.25s; }
+/* 흐르는 빛: transform 만 움직여 게임이 바쁜 동안(페이지가 멈춰도) 계속 흐른다 */
+#ld-shine { position: absolute; top: 0; left: 0; width: 45%; height: 100%; background: linear-gradient(90deg, transparent, rgba(255, 244, 214, 0.55), transparent);
+	animation: ld-shine 1.3s linear infinite; will-change: transform; }
+@keyframes ld-shine { from { transform: translateX(-100%); } to { transform: translateX(230%); } }
+#status-notice { position: absolute; left: 0; right: 0; bottom: 20%; }
+#ld-ver { bottom: calc(var(--u) * 28); left: calc(var(--u) * 16) !important; text-align: left; font-size: calc(var(--u) * 11); line-height: calc(var(--u) * 16); color: #6e6056; }
+</style>
+<div id="status">
+	<div class="ld" id="ld-en">EMBER PACT</div>
+	<div class="ld" id="ld-name">화로 속의
+계약자</div>
+	<div class="ld" id="ld-sub">꺼지지 않는 불꽃과, 한 장의 계약</div>
+	<div class="ld" id="ld-text">불러오는 중</div>
+	<div class="ld" id="ld-bar"><div id="ld-fill"></div><div id="ld-shine"></div></div>
+	<div class="ld" id="ld-hint">처음 한 번만 받아요 · 다음부터는 바로 켜져요</div>
+	<progress id="status-progress" value="0" max="1"></progress>
+	<div id="status-notice"></div>
+	<div class="ld" id="ld-ver">v0.68.0</div>
+</div>
+<script>
+// 그리는 해상도 상한: 3배 화면 폰에서 1170×2532 를 매 프레임 그리느라 느렸다 → 2배까지만 (2026-12-24, 픽셀 56% 줄임)
+(function () {
+	const MAX = 2;
+	const real = Object.getOwnPropertyDescriptor(window, 'devicePixelRatio');
+	const read = real && real.get ? real.get.bind(window) : function () { return real ? real.value : 1; };
+	Object.defineProperty(window, 'devicePixelRatio', { configurable: true, get: function () { return Math.min(MAX, read() || 1); } });
+}());
+
+// 받기 = 막대의 70%, 게임이 스스로 여는 동안(boot.gd 가 emberStep 으로 알림) = 나머지 30%. 게임이 타이틀을 그린 뒤 emberReady() 를 부르면 걷힌다 (Root).
+(function () {
+	const text = document.getElementById('ld-text');
+	let shown = -1;
+	const GET = 70;
+	const fill = document.getElementById('ld-fill');
+	const hint = document.getElementById('ld-hint');
+	const show = function (pct) {
+		if (pct <= shown) return;
+		shown = pct;
+		fill.style.width = pct + '%';
+		text.textContent = (pct >= GET ? '대장간 문을 여는 중 ' : '불러오는 중 ') + pct + '%';
+	};
+	const hintTimer = setTimeout(function () { hint.style.opacity = 1; }, 2500);   // 오래 걸릴 때만
+	window.emberProgress = function (ratio) {
+		show(Math.floor(Math.min(1, ratio) * GET));
+		if (ratio >= 1) {
+			clearTimeout(hintTimer);
+			hint.style.opacity = 0;
+		}
+	};
+	let alive = function () {};
+	window.emberStep = function (ratio) {
+		show(GET + Math.floor(Math.min(1, ratio) * (99 - GET)));
+		alive();
+	};
+	// 받다가 끊기면: 한국어 안내 + 누르면 다시 (받아 둔 조각은 남아 있어 이어서 받는다)
+	window.emberFail = function () {
+		clearTimeout(hintTimer);
+		hint.style.opacity = 0;
+		text.textContent = '불러오지 못했어요. 인터넷을 확인하고 화면을 눌러 다시 해 봐요';
+		document.getElementById('status').addEventListener('click', function () { location.reload(); });
+	};
+	let ready = false;
+	let onReady = null;
+	window.emberMore = function (ratio) {   // 하던 게임이 나머지 그림을 기다리는 동안
+		if (ratio < 1) text.textContent = '그림을 마저 받는 중 ' + Math.floor(ratio * 100) + '%';
+		alive();
+	};
+	window.emberReady = function () {
+		ready = true;
+		if (onReady) onReady();
+	};
+	window.emberHide = function (overlay) {
+		let gone = false;
+		const hide = function () {
+			if (gone) return;
+			gone = true;
+			overlay.classList.add('ember-out');
+			setTimeout(function () { overlay.remove(); }, 400);
+		};
+		if (ready) hide();
+		onReady = hide;
+		let last = 0;
+		alive = function () {   // 소식이 20초 끊기면 (알림이 안 와도 가린 채로 남지 않게)
+			clearTimeout(last);
+			last = setTimeout(hide, 20000);
+		};
+		alive();
+	};
+}());
+</script>
+
+
+		<script>
+/* 게임 파일 받기 (package_pages.py 가 @…@ 를 채운다). 2026-12-24
+ * 묶음 셋: 0 = 처음 화면에 필요한 것(받아야 켜짐), 1 = 무기 · 스킬 그림, 2 = 깊은 계층.
+ * 1 · 2 는 게임을 켠 뒤 뒤에서 받아 두고, 게임(web_packs.gd)이 다 받은 것을 골라 끼운다.
+ * 한 번 받은 조각은 브라우저 저장소에 두고, 이번 판에 없는 조각은 지운다. */
+window.EmberPacks = (function () {
+	const CACHE = 'test-ember-files';
+	const PACKS = [{"size": 25445236, "parts": [["p-fbdd377351d217db.gz", 1], ["p-1ae2e1bf8f072c73", 0], ["p-8bad68861a3c842b", 0], ["p-23405bd4f9562bc0", 0], ["p-dc38b94a678e3293", 0], ["p-462a7bb388a59fdd.gz", 1], ["p-a460b704d3429996.gz", 1], ["p-e121991162466234", 0], ["p-dd6b31aa141f7529", 0], ["p-b05e132627580ccd", 0], ["p-d9d22bf44ecc0cb3", 0], ["p-501d8da7a08b8d90", 0], ["p-1ce808b87ecde71e", 0], ["p-dbbca24eb831fd98.gz", 1], ["p-891048f3ecbe9f12", 0], ["p-fa1be6ff3cb0755c.gz", 1], ["p-51e5415ddc6fb0e8.gz", 1], ["p-cdcef314879aa126.gz", 1], ["p-d9f26629360b2066", 0], ["p-68dcbe8efe4d04b3.gz", 1], ["p-1f06318ab5b46d0e.gz", 1]]}, {"size": 42057342, "parts": [["p-0036321f11c18cd3.gz", 1], ["p-dad3dbd78c432521", 0], ["p-cb6e06df64afd4db", 0], ["p-7177136cae3098ab", 0], ["p-e963eba68d61ac65", 0], ["p-01f297689a0baa0e", 0], ["p-f9aef01f491b5cf5", 0], ["p-faac5bcc1facfef3", 0], ["p-0712e315966a2e81", 0], ["p-dcc3bb0a41dad6b1", 0], ["p-9dfba9dad6423284", 0], ["p-7979b5dd507f9327", 0], ["p-7d88d9cd10607dfd", 0], ["p-ef1b696eeec7d24e", 0], ["p-7356da47380f0621", 0], ["p-d52c3bd7e294adb0", 0], ["p-dfe9ddcca8c08743", 0], ["p-357b5fc68b284dc6", 0], ["p-be54031f880ce059", 0], ["p-c06780f7e74e8138", 0], ["p-2d80c3286e830b87", 0], ["p-8f9389d53acd08ca", 0], ["p-819b0a21f913f780", 0], ["p-ab0fbf7516c72713", 0], ["p-3d0c6373ff4f1011", 0], ["p-8fe7ba05beb066bf", 0], ["p-ccb32820a61b5130.gz", 1], ["p-9c851930b781eb9b.gz", 1]]}, {"size": 48131382, "parts": [["p-02ce4aea1fb8d5bb.gz", 1], ["p-3eb0f06a4bd4087e", 0], ["p-04bf3e704b8fb4c1", 0], ["p-0461b792e7058bde", 0], ["p-5e9376ae161fc465", 0], ["p-4f7a49f5dc231a74", 0], ["p-bff8f53e0ba5e343", 0], ["p-403b1579c9fc7c4c", 0], ["p-13bd5dba9046c8a1", 0], ["p-2d0430c1f15d179f", 0], ["p-799b6a99441911c5", 0], ["p-772bdd0ec91ac49a", 0], ["p-32655e29cc636900", 0], ["p-1ee0d434ea07c00a", 0], ["p-05661e0ed481eb73", 0], ["p-53f366ab5d7f5257", 0], ["p-ffc6328927b81322", 0], ["p-abaada0607adaf45", 0], ["p-d58fd02b1d3c4011", 0], ["p-1bc992126333e872", 0], ["p-044c51e834ae485b", 0], ["p-c2f156e6240908a0", 0], ["p-dab56e908e6edebf", 0], ["p-a7ebd32e20730f5f", 0], ["p-008786121affefcc", 0], ["p-f30701766a31e8a1", 0], ["p-a3f391675b7d215d", 0], ["p-5f3bd6803e382f21", 0], ["p-6495a92dd19531b8", 0], ["p-e6d7ef96001bc2d2", 0], ["p-a7fc50d4bc59e42d", 0], ["p-0776441429878990", 0], ["p-60b9c8c7e76a244e", 0], ["p-eccba60eddae2952", 0], ["p-a4a50c0b5173a4b4", 0], ["p-4d710541157316ca", 0], ["p-65ea7ee953da0052", 0], ["p-4ecda0d8154ef9e3.gz", 1], ["p-99f4b2806d9d5de7.gz", 1]]}];   // [{size, parts: [[이름, 줄여 담았나], …]}, …]
+	const WASM = 'index-c91d71625b.wasm.gz';
+	const packs = PACKS.map(function () { return { got: 0, blob: null, failed: false }; });
+	let engine = null;
+	let started = false;
+
+	const opened = (async function () {
+		await window.EmberSave;
+		if (!self.caches) return null;
+		try {
+			for (const key of await caches.keys()) {
+				if (key.startsWith('test-ember-') && key !== CACHE) await caches.delete(key);
+			}
+			const cache = await caches.open(CACHE);
+			const keep = new Set([WASM].concat(...PACKS.map((p) => p.parts.map((q) => q[0]))).map((n) => new URL(n, location.href).href));
+			for (const request of await cache.keys()) {
+				if (!keep.has(request.url)) await cache.delete(request);
+			}
+			return cache;
+		} catch (e) {
+			return null;
+		}
+	}());
+
+	// 받아서 Blob 으로 모은 뒤 저장까지 기다린다(백그라운드 저장은 페이지가 바로 바뀌면 끊겨서 다음에 또 받게 됨)
+	async function load(name, onBytes) {
+		const cache = await opened;
+		if (cache) {
+			const hit = await cache.match(name);
+			if (hit) {
+				const blob = await hit.blob();
+				onBytes(blob.size);
+				return blob;
+			}
+		}
+		const response = await fetch(name);
+		if (!response.ok) throw new Error('Could not load ' + name);
+		const reader = response.body.getReader();
+		const chunks = [];
+		for (;;) {
+			const result = await reader.read();
+			if (result.done) break;
+			chunks.push(result.value);
+			onBytes(result.value.length);
+		}
+		const blob = new Blob(chunks);
+		if (cache) {
+			try {
+				await cache.put(name, new Response(blob));
+			} catch (e) {
+				// 저장 공간이 모자라면 저장 없이 그냥 진행
+			}
+		}
+		return blob;
+	}
+
+	async function retry(name, onBytes) {   // 신호가 끊겨도 몇 번 더
+		for (let i = 0; ; i++) {
+			let got = 0;
+			try {
+				return await load(name, function (n) { got += n; onBytes(n); });
+			} catch (e) {
+				onBytes(-got);
+				if (i >= 4) throw e;
+				await new Promise((r) => setTimeout(r, 1000 * (i + 1)));
+			}
+		}
+	}
+
+	async function pack(index, workers, onBytes) {
+		const parts = PACKS[index].parts;
+		const blobs = new Array(parts.length);
+		let next = 0;
+		const work = async function () {
+			while (next < parts.length) {
+				const i = next++;
+				let blob = await retry(parts[i][0], onBytes);
+				if (parts[i][1]) blob = await new Response(blob.stream().pipeThrough(new DecompressionStream('gzip'))).blob();
+				blobs[i] = blob;
+			}
+		};
+		await Promise.all(Array.from({ length: workers }, work));
+		return new Blob(blobs);
+	}
+
+	return {
+		first: function (onBytes) { return pack(0, 8, onBytes); },
+		wasm: function (onBytes) { return retry(WASM, onBytes); },
+		// 처음 것을 다 받으면 나머지를 뒤에서 (게임에 방해되지 않게 조금씩)
+		rest: function (e) {
+			engine = e;
+			if (started) return;
+			started = true;
+			(async function () {
+				for (let i = 1; i < PACKS.length; i++) {
+					try {
+						packs[i].blob = await pack(i, 4, function (n) { packs[i].got += n; });
+						packs[i].buffer = await packs[i].blob.arrayBuffer();
+						packs[i].blob = null;
+						packs[i].ready = true;
+					} catch (err) {
+						console.warn(err);
+						packs[i].got = 0;
+						await new Promise((r) => setTimeout(r, 15000));
+						i--;   // 될 때까지 다시
+					}
+				}
+			}());
+		},
+		// 게임이 묻는다: 받은 비율 0~1, 다 받았으면 2
+		state: function (i) { return packs[i].ready ? 2 : Math.min(0.99, packs[i].got / PACKS[i].size); },
+		// 게임이 부른다: 엔진의 파일 자리에 넣는다
+		put: function (i) {
+			engine.copyToFS('/ember' + i + '.pck', packs[i].buffer);
+			packs[i].buffer = null;
+			return '/ember' + i + '.pck';
+		},
+	};
+}());
+</script>
+		<script src="index.js"></script>
+		<script>
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":25445236,"index.wasm":10054780},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const GODOT_THREADS_ENABLED = false;
+const engine = new Engine(GODOT_CONFIG);
+
+(function () {
+	const statusOverlay = document.getElementById('status');
+	const statusProgress = document.getElementById('status-progress');
+	const statusNotice = document.getElementById('status-notice');
+
+	let initializing = true;
+	let statusMode = '';
+
+	function setStatusMode(mode) {
+		if (statusMode === mode || !initializing) {
+			return;
+		}
+		if (mode === 'hidden') {
+			window.emberHide(statusOverlay);
+			initializing = false;
+			return;
+		}
+		statusOverlay.style.visibility = 'visible';
+		statusProgress.style.display = mode === 'progress' ? 'block' : 'none';
+		statusNotice.style.display = mode === 'notice' ? 'block' : 'none';
+		statusMode = mode;
+	}
+
+	function setStatusNotice(text) {
+		while (statusNotice.lastChild) {
+			statusNotice.removeChild(statusNotice.lastChild);
+		}
+		const lines = text.split('\n');
+		lines.forEach((line) => {
+			statusNotice.appendChild(document.createTextNode(line));
+			statusNotice.appendChild(document.createElement('br'));
+		});
+	}
+
+	function displayFailureNotice(err) {
+		console.error(err);
+		if (err instanceof Error) {
+			window.emberFail();
+			initializing = false;
+			return;
+		} else if (typeof err === 'string') {
+			setStatusNotice(err);
+		} else {
+			setStatusNotice('An unknown error occurred.');
+		}
+		setStatusMode('notice');
+		initializing = false;
+	}
+
+	const missing = Engine.getMissingFeatures({
+		threads: GODOT_THREADS_ENABLED,
+	});
+
+	if (missing.length !== 0) {
+		if (GODOT_CONFIG['serviceWorker'] && GODOT_CONFIG['ensureCrossOriginIsolationHeaders'] && 'serviceWorker' in navigator) {
+			let serviceWorkerRegistrationPromise;
+			try {
+				serviceWorkerRegistrationPromise = navigator.serviceWorker.getRegistration();
+			} catch (err) {
+				serviceWorkerRegistrationPromise = Promise.reject(new Error('Service worker registration failed.'));
+			}
+			// There's a chance that installing the service worker would fix the issue
+			Promise.race([
+				serviceWorkerRegistrationPromise.then((registration) => {
+					if (registration != null) {
+						return Promise.reject(new Error('Service worker already exists.'));
+					}
+					return registration;
+				}).then(() => engine.installServiceWorker()),
+				// For some reason, `getRegistration()` can stall
+				new Promise((resolve) => {
+					setTimeout(() => resolve(), 2000);
+				}),
+			]).then(() => {
+				// Reload if there was no error.
+				window.location.reload();
+			}).catch((err) => {
+				console.error('Error while registering service worker:', err);
+			});
+		} else {
+			// Display the message as usual
+			const missingMsg = 'Error\nThe following features required to run Godot projects on the Web are missing:\n';
+			displayFailureNotice(missingMsg + missing.join('\n'));
+		}
+	} else {
+		setStatusMode('progress');
+		engine.startGame({
+			'onProgress': function (current, total) {
+				if (current > 0 && total > 0) {
+					statusProgress.value = current;
+					window.emberProgress(current / total);
+					statusProgress.max = total;
+				} else {
+					
+					
+				}
+			},
+		}).then(() => {
+			EmberPacks.rest(engine);
+			setStatusMode('hidden');
+		}, displayFailureNotice);
+	}
+}());
+		</script>
+	</body>
+</html>
+
