@@ -6,7 +6,7 @@
   try { if (navigator.audioSession) navigator.audioSession.type = 'ambient'; } catch (e) { /* 없는 브라우저 */ }
   const RATE = 32000;   // 푼 곡의 크기를 줄인다 (44.1kHz 스테레오 30MB → 22MB). 지금 곡 하나만 들고 있는다
   const ext = new Audio().canPlayType('audio/ogg; codecs=vorbis') ? 'ogg' : 'mp3';
-  let ctx = null, master = null, now = null, want = null, volume = 1, unlocked = false, turn = 0;
+  let ctx = null, master = null, duck = null, now = null, want = null, volume = 1, unlocked = false, turn = 0;
 
   function ready() {
     if (ctx) return true;
@@ -15,7 +15,9 @@
     ctx = new C();
     master = ctx.createGain();
     master.gain.value = volume;
-    master.connect(ctx.destination);
+    duck = ctx.createGain();   // 큰 효과음이 날 때 잠깐 낮추는 손잡이
+    master.connect(duck);
+    duck.connect(ctx.destination);
     return true;
   }
   function ramp(gain, to, sec) {
@@ -44,7 +46,7 @@
   }
   // 받을 곡이 있고, 소리가 켜져 있고, 한 번이라도 눌렀을 때만 받아서 튼다 (음악을 꺼 두면 아무것도 받지 않음)
   function load() {
-    if (!want || !unlocked || volume <= 0 || document.hidden || (now && now.id === want.id) || want.busy || !ready()) return;
+    if (!want || !unlocked || volume <= 0 || document.hidden || (now && now.id === want.id && now.rate === want.rate) || want.busy || !ready()) return;
     const w = want, my = ++turn;
     w.busy = true;
     fetch('bgm/' + w.id + '.' + ext).then(function (r) {
@@ -57,12 +59,13 @@
       const src = ctx.createBufferSource(), gain = ctx.createGain();
       src.buffer = buf;
       src.loop = true;
+      src.playbackRate.value = w.rate;   // 계층마다 다른 빠르기 (Sound.bgm_pitch_for)
       gain.gain.value = 0;
       src.connect(gain);
       gain.connect(master);
       src.start();
       ramp(gain.gain, 1, w.sec);
-      now = { id: w.id, src: src, gain: gain };
+      now = { id: w.id, rate: w.rate, src: src, gain: gain };
     }).catch(function () { w.busy = false; });   // 다음 누르기나 다음 곡 때 다시
   }
   function wake() {   // 브라우저는 누르기 전에는 소리를 막는다
@@ -73,11 +76,21 @@
   }
 
   window.EmberBgm = {
-    play: function (id, sec) {
-      if (want && want.id === id) return;
-      want = { id: id, sec: sec, busy: false };
-      if (now && now.id === id) turn++;   // 받던 곡은 버리고 지금 곡을 이어 간다
+    play: function (id, sec, rate) {
+      rate = rate || 1;
+      if (want && want.id === id && want.rate === rate) return;
+      want = { id: id, sec: sec, rate: rate, busy: false };
+      if (now && now.id === id && now.rate === rate) turn++;   // 받던 곡은 버리고 지금 곡을 이어 간다
       load();
+    },
+    duck: function (to, down, hold, up) {   // 음악을 to 배로 낮췄다가 되돌린다
+      if (!ctx || !now) return;
+      const t = ctx.currentTime, g = duck.gain, v = g.value;
+      g.cancelScheduledValues(t);
+      g.setValueAtTime(v, t);
+      g.linearRampToValueAtTime(to, t + down);
+      g.setValueAtTime(to, t + down + hold);
+      g.linearRampToValueAtTime(1, t + down + hold + up);
     },
     volume: function (v) {
       volume = v;
@@ -90,7 +103,7 @@
       } else if (unlocked) wake();
     },
     state: function () {
-      return { id: now && now.id, want: want && want.id, ctx: ctx && ctx.state, ext: ext, sec: now ? now.src.buffer.duration : 0, volume: volume };
+      return { id: now && now.id, want: want && want.id, rate: now && now.rate, duck: duck && duck.gain.value, ctx: ctx && ctx.state, ext: ext, sec: now ? now.src.buffer.duration : 0, volume: volume };
     }
   };
   ['pointerup', 'touchend', 'keydown'].forEach(function (e) {
